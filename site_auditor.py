@@ -1,10 +1,14 @@
 import streamlit as st
 import requests
+import urllib3
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse
 import re
 import time
 from datetime import datetime
+
+# 禁用跳过SSL验证时的控制台警告
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 st.set_page_config(page_title="独立站智能诊断小工具", page_icon="🔍", layout="wide")
 
@@ -82,7 +86,7 @@ def check_pagespeed(url):
         lcp = res['lighthouseResult']['audits']['largest-contentful-paint']['displayValue']
         return int(score), lcp, None
     except Exception:
-        return None, None, "Google测速节点当前繁忙（不影响下方网页深度诊断）"
+        return None, None, "Google测速节点当前繁忙或目标站证书异常（不影响下方网页深度诊断）"
 
 if start_btn:
     allowed, wait_sec = check_rate_limit(max_calls=3, period_seconds=60)
@@ -95,26 +99,38 @@ if start_btn:
     else:
         parsed_url = urlparse(url_input)
         domain = parsed_url.netloc.replace("www.", "")
+        ssl_valid = True
         
         with st.spinner("正在全面扫描网页结构与速度，请稍候（约 5-15 秒）..."):
             headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
             try:
-                response = requests.get(url_input, headers=headers, timeout=15)
-                response.encoding = 'utf-8'
-                html = response.text
-                soup = BeautifulSoup(html, 'html.parser')
-                text_content = soup.get_text(" ", strip=True)
+                response = requests.get(url_input, headers=headers, timeout=15, verify=True)
+            except requests.exceptions.SSLError:
+                ssl_valid = False
+                try:
+                    response = requests.get(url_input, headers=headers, timeout=15, verify=False)
+                except Exception as e:
+                    st.error(f"❌ 网站彻底无法连接：{e}")
+                    st.stop()
             except Exception as e:
                 st.error(f"❌ 暂时无法打开该网站，请检查网址是否拼写正确：{e}")
                 st.stop()
+
+            response.encoding = 'utf-8'
+            html = response.text
+            soup = BeautifulSoup(html, 'html.parser')
+            text_content = soup.get_text(" ", strip=True)
 
             perf_score, lcp_val, perf_err = check_pagespeed(url_input)
 
             seo_issues, seo_passes = [], []
             seo_points = 25
 
-            if parsed_url.scheme == "https":
-                seo_passes.append("✅ 全站已启用 HTTPS 安全加密")
+            if parsed_url.scheme == "https" and ssl_valid:
+                seo_passes.append("✅ 全站已启用有效 HTTPS 安全加密证书")
+            elif parsed_url.scheme == "https" and not ssl_valid:
+                seo_issues.append("🚨 【高危】SSL 安全证书已过期或配置异常！海外买家浏览器会弹出红色安全警告，请立即续签证书！")
+                seo_points -= 10
             else:
                 seo_issues.append("❌ 未启用 HTTPS，浏览器会提示不安全")
                 seo_points -= 5
@@ -219,17 +235,3 @@ if start_btn:
                 else:
                     cro_issues.append("💡 建议增加产品目录 (Catalog PDF) 下载功能以提升留资率")
             else:
-                policies = ['privacy', 'terms', 'shipping', 'refund']
-                missing_policies = [p for p in policies if p not in lower_html]
-                if not missing_policies:
-                    cro_passes.append("✅ 欧美合规四大基础政策页齐全 (Privacy/Terms/Shipping/Refund)")
-                else:
-                    cro_issues.append(f"❌ 页脚疑似缺失合规政策链接：{', '.join(missing_policies)}")
-                    cro_points -= 8
-
-                if any(k in lower_html for k in ['add to cart', 'buy now', 'checkout', 'cart']):
-                    cro_passes.append("✅ 具备完整的零售加购与结账路径")
-                else:
-                    cro_issues.append("❌ 未检测到明确的 Add to Cart / 购物车元素")
-                    cro_points -= 8
-
