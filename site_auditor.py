@@ -6,73 +6,67 @@ import re
 import time
 from datetime import datetime
 
-# 页面基础配置
 st.set_page_config(page_title="独立站智能诊断小工具", page_icon="🔍", layout="wide")
 
-# --- 1. 初始化防刷限流记录 (保存在当前访客会话中) ---
 if 'request_times' not in st.session_state:
     st.session_state.request_times = []
 
 def check_rate_limit(max_calls=3, period_seconds=60):
     now = time.time()
-    # 只保留最近 60 秒内的请求记录
     st.session_state.request_times = [t for t in st.session_state.request_times if now - t < period_seconds]
     if len(st.session_state.request_times) >= max_calls:
-        wait_time = int(period_seconds - (now - st.session_state.request_times))
-        return False, wait_time
+        wait_time = int(period_seconds - (now - st.session_state.request_times[0]))
+        return False, max(1, wait_time)
     st.session_state.request_times.append(now)
     return True, 0
 
-# --- 2. 每日祝福与动图库 (按周一至周日每天自动轮换) ---
 DAILY_VIBES = [
     {
         "day": "周一 · 元气启航",
         "quote": "新的一周，愿你的独立站流量如泉涌，每一个点击都化作实实在在的询盘！",
-        "gif": "https://giphy.com" # 欢呼庆祝动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周二 · 稳步增长",
         "quote": "做外贸就像种树，你优化的每一个页面细节，都在为未来的大单扎根。",
-        "gif": "https://giphy.com" # 火箭升空动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周三 · 灵感迸发",
         "quote": "越过山丘，就是订单！愿大洋彼岸的优质买家今天正好搜到你的网站。",
-        "gif": "https://giphy.com" # 击掌鼓励动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周四 · 蓄势待发",
         "quote": "好产品值得被世界看见！祝你的品牌出海之路顺风顺水，客户越来越多！",
-        "gif": "https://giphy.com" # 招财猫/点赞动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周五 · 收获喜悦",
         "quote": "又坚持了一周！愿你周末前收到一封写着 'Please send PI' 的惊喜邮件！",
-        "gif": "https://giphy.com" # 开心跳舞动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周六 · 静待花开",
         "quote": "哪怕在休息时间，你的独立站也在 24 小时为你向全球展示实力。",
-        "gif": "https://giphy.com" # 温暖咖啡动图
+        "gif": "https://giphy.com"
     },
     {
         "day": "周日 · 蓄力前行",
         "quote": "把网站打磨得更好一点，下周的成交就会更容易一点。加油，出海人！",
-        "gif": "https://giphy.com" # 挥手致意动图
+        "gif": "https://giphy.com"
     }
 ]
 
 st.title("🔍 跨境独立站智能诊断小工具")
 st.markdown("输入独立站网址，自动从 **打开速度、SEO基建、文案规范、转化信任度** 四个维度进行免费体检。")
 
-# 侧边栏设置
 with st.sidebar:
     st.header("⚙️ 诊断模式选择")
     mode = st.radio("请选择你的网站类型：", ("B2B 外贸询盘站 (OEM/ODM)", "B2C 跨境零售站 (DTC)"))
     st.info("💡 **B2B模式**：重点检测企业邮箱域名一致性、行业认证(UL/ETL/CE/ISO)及询盘路径。\n\n💡 **B2C模式**：重点检测合规政策页与购物结账路径。")
 
-# 主输入区
-col1, col2 = st.columns()
+col1, col2 = st.columns([4, 1])
 with col1:
     url_input = st.text_input("请输入要诊断的网址 (需包含 http:// 或 https://)", placeholder="例如：https://sunscene.net")
 with col2:
@@ -91,7 +85,6 @@ def check_pagespeed(url):
         return None, None, "Google测速节点当前繁忙（不影响下方网页深度诊断）"
 
 if start_btn:
-    # 触发限流检查
     allowed, wait_sec = check_rate_limit(max_calls=3, period_seconds=60)
     if not allowed:
         st.warning(f"⏳ 操作太快啦！为保证大家都能顺畅使用，每分钟最多诊断 3 次，请休息 **{wait_sec} 秒** 后再试~")
@@ -115,10 +108,8 @@ if start_btn:
                 st.error(f"❌ 暂时无法打开该网站，请检查网址是否拼写正确：{e}")
                 st.stop()
 
-            # 1. 性能测速
             perf_score, lcp_val, perf_err = check_pagespeed(url_input)
 
-            # 2. SEO 规则计算
             seo_issues, seo_passes = [], []
             seo_points = 25
 
@@ -149,7 +140,7 @@ if start_btn:
 
             h1_tags = soup.find_all('h1')
             if len(h1_tags) == 1:
-                seo_passes.append(f"✅ H1 标签唯一且规范：`{h1_tags.text.strip()[:50]}`")
+                seo_passes.append(f"✅ H1 标签唯一且规范：`{h1_tags[0].text.strip()[:50]}`")
             elif len(h1_tags) == 0:
                 seo_issues.append("❌ 页面缺失 H1 主标题标签")
                 seo_points -= 5
@@ -167,7 +158,6 @@ if start_btn:
                     seo_issues.append(f"⚠️ 图片 Alt 属性覆盖率偏低 ({alt_ratio}%，有 {len(imgs)-len(imgs_with_alt)} 张图缺失 Alt 描述)")
                     seo_points -= 3
 
-            # 3. 文本与细节规范检查
             style_issues, style_passes = [], []
             style_points = 20
 
@@ -194,7 +184,6 @@ if start_btn:
             else:
                 style_passes.append("✅ 参数单位格式统一")
 
-            # 4. 转化与信任度检查
             cro_issues, cro_passes = [], []
             cro_points = 25
             lower_html = html.lower()
@@ -207,7 +196,7 @@ if start_btn:
                         cro_issues.append(f"❌ 品牌邮箱与网站域名不一致：当前域名 `{domain}`，但页面邮箱为 `{', '.join(mismatched)}`（易降低大客户信任感）")
                         cro_points -= 8
                     else:
-                        cro_passes.append(f"✅ 企业邮箱与网站域名高度一致 (`{emails}`)")
+                        cro_passes.append(f"✅ 企业邮箱与网站域名高度一致 (`{', '.join(emails)}`)")
                 else:
                     cro_issues.append("⚠️ 页面未直接展示企业联系邮箱")
                     cro_points -= 5
@@ -230,3 +219,17 @@ if start_btn:
                 else:
                     cro_issues.append("💡 建议增加产品目录 (Catalog PDF) 下载功能以提升留资率")
             else:
+                policies = ['privacy', 'terms', 'shipping', 'refund']
+                missing_policies = [p for p in policies if p not in lower_html]
+                if not missing_policies:
+                    cro_passes.append("✅ 欧美合规四大基础政策页齐全 (Privacy/Terms/Shipping/Refund)")
+                else:
+                    cro_issues.append(f"❌ 页脚疑似缺失合规政策链接：{', '.join(missing_policies)}")
+                    cro_points -= 8
+
+                if any(k in lower_html for k in ['add to cart', 'buy now', 'checkout', 'cart']):
+                    cro_passes.append("✅ 具备完整的零售加购与结账路径")
+                else:
+                    cro_issues.append("❌ 未检测到明确的 Add to Cart / 购物车元素")
+                    cro_points -= 8
+
