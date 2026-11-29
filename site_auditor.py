@@ -7,7 +7,6 @@ import re
 import time
 from datetime import datetime
 
-# 禁用跳过SSL验证时的控制台警告
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 st.set_page_config(page_title="独立站智能诊断小工具", page_icon="🔍", layout="wide")
@@ -19,47 +18,21 @@ def check_rate_limit(max_calls=3, period_seconds=60):
     now = time.time()
     st.session_state.request_times = [t for t in st.session_state.request_times if now - t < period_seconds]
     if len(st.session_state.request_times) >= max_calls:
-        wait_time = int(period_seconds - (now - st.session_state.request_times[0]))
+        first_time = st.session_state.request_times.pop(0)
+        st.session_state.request_times.insert(0, first_time)
+        wait_time = int(period_seconds - (now - first_time))
         return False, max(1, wait_time)
     st.session_state.request_times.append(now)
     return True, 0
 
 DAILY_VIBES = [
-    {
-        "day": "周一 · 元气启航",
-        "quote": "新的一周，愿你的独立站流量如泉涌，每一个点击都化作实实在在的询盘！",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周二 · 稳步增长",
-        "quote": "做外贸就像种树，你优化的每一个页面细节，都在为未来的大单扎根。",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周三 · 灵感迸发",
-        "quote": "越过山丘，就是订单！愿大洋彼岸的优质买家今天正好搜到你的网站。",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周四 · 蓄势待发",
-        "quote": "好产品值得被世界看见！祝你的品牌出海之路顺风顺水，客户越来越多！",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周五 · 收获喜悦",
-        "quote": "又坚持了一周！愿你周末前收到一封写着 'Please send PI' 的惊喜邮件！",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周六 · 静待花开",
-        "quote": "哪怕在休息时间，你的独立站也在 24 小时为你向全球展示实力。",
-        "gif": "https://giphy.com"
-    },
-    {
-        "day": "周日 · 蓄力前行",
-        "quote": "把网站打磨得更好一点，下周的成交就会更容易一点。加油，出海人！",
-        "gif": "https://giphy.com"
-    }
+    {"day": "周一 · 元气启航", "quote": "新的一周，愿你的独立站流量如泉涌，每一个点击都化作实实在在的询盘！", "gif": "https://giphy.com"},
+    {"day": "周二 · 稳步增长", "quote": "做外贸就像种树，你优化的每一个页面细节，都在为未来的大单扎根。", "gif": "https://giphy.com"},
+    {"day": "周三 · 灵感迸发", "quote": "越过山丘，就是订单！愿大洋彼岸的优质买家今天正好搜到你的网站。", "gif": "https://giphy.com"},
+    {"day": "周四 · 蓄势待发", "quote": "好产品值得被世界看见！祝你的品牌出海之路顺风顺水，客户越来越多！", "gif": "https://giphy.com"},
+    {"day": "周五 · 收获喜悦", "quote": "又坚持了一周！愿你周末前收到一封写着 'Please send PI' 的惊喜邮件！", "gif": "https://giphy.com"},
+    {"day": "周六 · 静待花开", "quote": "哪怕在休息时间，你的独立站也在 24 小时为你向全球展示实力。", "gif": "https://giphy.com"},
+    {"day": "周日 · 蓄力前行", "quote": "把网站打磨得更好一点，下周的成交就会更容易一点。加油，出海人！", "gif": "https://giphy.com"}
 ]
 
 st.title("🔍 跨境独立站智能诊断小工具")
@@ -147,7 +120,7 @@ if start_btn:
                 seo_passes.append(f"✅ Title 长度适中 ({len(title_text)} 字符)：`{title_text}`")
 
             desc_tag = soup.find('meta', attrs={'name': 'description'})
-            desc_text = desc_tag['content'].strip() if desc_tag and 'content' in desc_tag.attrs else ""
+            desc_text = desc_tag.get('content', '').strip() if desc_tag else ""
             if not desc_text:
                 seo_issues.append("❌ 缺失 Meta Description 描述标签")
                 seo_points -= 5
@@ -156,7 +129,8 @@ if start_btn:
 
             h1_tags = soup.find_all('h1')
             if len(h1_tags) == 1:
-                seo_passes.append(f"✅ H1 标签唯一且规范：`{h1_tags[0].text.strip()[:50]}`")
+                first_h1 = h1_tags.pop(0).text.strip()[:50]
+                seo_passes.append(f"✅ H1 标签唯一且规范：`{first_h1}`")
             elif len(h1_tags) == 0:
                 seo_issues.append("❌ 页面缺失 H1 主标题标签")
                 seo_points -= 5
@@ -235,3 +209,5 @@ if start_btn:
                 else:
                     cro_issues.append("💡 建议增加产品目录 (Catalog PDF) 下载功能以提升留资率")
             else:
+                policies = ['privacy', 'terms', 'shipping', 'refund']
+                missing_policies = [p for p in policies if p not in lower_html]
