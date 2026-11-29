@@ -14,7 +14,7 @@ st.set_page_config(page_title="独立站智能诊断小工具", page_icon="🔍"
 if 'request_times' not in st.session_state:
     st.session_state.request_times = []
 
-def check_rate_limit(max_calls=3, period_seconds=60):
+def check_rate_limit(max_calls=5, period_seconds=60):
     now = time.time()
     st.session_state.request_times = [t for t in st.session_state.request_times if now - t < period_seconds]
     if len(st.session_state.request_times) >= max_calls:
@@ -43,18 +43,13 @@ with st.sidebar:
     mode = st.radio("请选择你的网站类型：", ("B2B 外贸询盘站 (OEM/ODM)", "B2C 跨境零售站 (DTC)"))
     st.info("💡 **B2B模式**：重点检测企业邮箱域名一致性、行业认证(UL/ETL/CE/ISO)及询盘路径。\n\n💡 **B2C模式**：重点检测合规政策页与购物结账路径。")
 
-col1, col2 = st.columns([4, 1])
-with col1:
-    url_input = st.text_input("请输入要诊断的网址 (需包含 http:// 或 https://)", placeholder="例如：https://sunscene.net")
-with col2:
-    st.write("")
-    st.write("")
-    start_btn = st.button("🚀 开始免费诊断", use_container_width=True, type="primary")
+url_input = st.text_input("请输入要诊断的网址 (需包含 http:// 或 https://)", placeholder="例如：https://sunscene.net")
+start_btn = st.button("🚀 开始免费诊断", type="primary")
 
 def check_pagespeed(url):
     api_url = f"https://googleapis.com{url}&strategy=mobile"
     try:
-        res = requests.get(api_url, timeout=25).json()
+        res = requests.get(api_url, timeout=15).json()
         score = res['lighthouseResult']['categories']['performance']['score'] * 100
         lcp = res['lighthouseResult']['audits']['largest-contentful-paint']['displayValue']
         return int(score), lcp, None
@@ -62,30 +57,35 @@ def check_pagespeed(url):
         return None, None, "Google测速节点当前繁忙或目标站证书异常（不影响下方网页深度诊断）"
 
 if start_btn:
-    allowed, wait_sec = check_rate_limit(max_calls=3, period_seconds=60)
+    allowed, wait_sec = check_rate_limit(max_calls=5, period_seconds=60)
     if not allowed:
-        st.warning(f"⏳ 操作太快啦！为保证大家都能顺畅使用，每分钟最多诊断 3 次，请休息 **{wait_sec} 秒** 后再试~")
+        st.warning(f"⏳ 操作太快啦！每分钟最多诊断 5 次，请休息 **{wait_sec} 秒** 后再试~")
         st.stop()
 
-    if not url_input or not url_input.startswith("http"):
+    clean_url = url_input.strip()
+    if not clean_url or not clean_url.startswith("http"):
         st.error("❌ 请输入完整的网址，必须以 http:// 或 https:// 开头哦！")
     else:
-        parsed_url = urlparse(url_input)
+        parsed_url = urlparse(clean_url)
         domain = parsed_url.netloc.replace("www.", "")
         ssl_valid = True
         
-        with st.spinner("正在全面扫描网页结构与速度，请稍候（约 5-15 秒）..."):
+        status_box = st.status("正在启动智能诊断引擎...", expanded=True)
+        with status_box:
+            st.write("1/3 正在连接目标网站并抓取网页源码...")
             headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
             try:
-                response = requests.get(url_input, headers=headers, timeout=15, verify=True)
+                response = requests.get(clean_url, headers=headers, timeout=15, verify=True)
             except requests.exceptions.SSLError:
                 ssl_valid = False
                 try:
-                    response = requests.get(url_input, headers=headers, timeout=15, verify=False)
+                    response = requests.get(clean_url, headers=headers, timeout=15, verify=False)
                 except Exception as e:
+                    status_box.update(label="连接失败", state="error")
                     st.error(f"❌ 网站彻底无法连接：{e}")
                     st.stop()
             except Exception as e:
+                status_box.update(label="连接失败", state="error")
                 st.error(f"❌ 暂时无法打开该网站，请检查网址是否拼写正确：{e}")
                 st.stop()
 
@@ -94,8 +94,10 @@ if start_btn:
             soup = BeautifulSoup(html, 'html.parser')
             text_content = soup.get_text(" ", strip=True)
 
-            perf_score, lcp_val, perf_err = check_pagespeed(url_input)
+            st.write("2/3 正在调用 Google 测速接口检测移动端加载速度...")
+            perf_score, lcp_val, perf_err = check_pagespeed(clean_url)
 
+            st.write("3/3 正在深度分析 SEO、文案规范与转化路径...")
             seo_issues, seo_passes = [], []
             seo_points = 25
 
@@ -207,7 +209,3 @@ if start_btn:
                 if any(k in lower_html for k in ['download', 'catalog', 'brochure', '.pdf']):
                     cro_passes.append("✅ 提供资料/目录下载中心，符合工程与采购商习惯")
                 else:
-                    cro_issues.append("💡 建议增加产品目录 (Catalog PDF) 下载功能以提升留资率")
-            else:
-                policies = ['privacy', 'terms', 'shipping', 'refund']
-                missing_policies = [p for p in policies if p not in lower_html]
