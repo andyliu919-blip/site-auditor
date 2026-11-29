@@ -233,3 +233,31 @@ def run_diagnosis(clean_url, is_b2b):
             st.info(f"ℹ️ 测速提示：{perf_err}")
         if not all_issues:
             st.success("🎉 太棒了！未检测到明显的规则违规项！")
+        for item in all_issues:
+            st.markdown(f"- {item}")
+
+    with c2:
+        st.markdown("### 🏆 表现良好的检测项")
+        all_passes = seo_passes + style_passes + cro_passes
+        for item in all_passes:
+            st.markdown(f"- {item}")
+
+    st.divider()
+    today_idx = datetime.now().weekday()
+    today_vibe = DAILY_VIBES.pop(today_idx)
+    
+    vibe_col1, vibe_col2 = st.columns(2)
+    with vibe_col1:
+        st.image(today_vibe["gif"], width=160)
+    with vibe_col2:
+        st.markdown(f"#### ✨ {today_vibe['day']}")
+        st.success(f"**{today_vibe['quote']}**")
+        st.caption("每天都有新气象 · 祝您的外贸事业蒸蒸日上，订单源源不断！")
+
+if start_btn:
+    if not check_rate_limit():
+        st.warning("⏳ 操作太快啦！每分钟最多诊断 5 次，请休息 1 分钟后再试~")
+    elif not url_input or not url_input.strip().startswith("http"):
+        st.error("❌ 请输入完整的网址，必须以 http:// 或 https:// 开头哦！")
+    else:
+        run_diagnosis(url_input.strip(), "B2B" in mode)
